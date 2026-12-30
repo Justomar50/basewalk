@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  --font-display-latin: "Plus Jakarta Sans";
+  --font-geist-sans: "Geist";
+  --font-geist-mono: "Geist Mono";
+  --font-readex-arabic: "Readex Pro";
+  --font-ibm-arabic: "IBM Plex Sans Arabic";
+}
+
 @theme inline {
   --font-display: var(--font-display-latin), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;

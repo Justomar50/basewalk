@@ -36,6 +36,7 @@ export interface WalkthroughRecord {
   architecture_mermaid: string | null;
   setup_guide: Record<string, unknown>;
   tour_steps: unknown[];
+  file_tree?: string[] | null;
   onboarding_markdown: string;
   model_used: string;
   created_at: string;

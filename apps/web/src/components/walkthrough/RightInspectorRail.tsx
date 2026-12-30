@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import type { AudienceMode, Citation } from "@basewalk/core/schemas";
 import { getUiCopy } from "@/lib/i18n";
 import { CodeViewer } from "@/components/CodeViewer";
@@ -35,6 +36,7 @@ interface RightInspectorRailProps {
   onOpenRepoFile: (filePath: string) => void;
   onSelectChatCitation: (citation: Citation) => void;
   mountChat: boolean;
+  fileFilterInputRef?: RefObject<HTMLInputElement | null>;
 }
 
 export function RightInspectorRail({
@@ -58,6 +60,7 @@ export function RightInspectorRail({
   onOpenRepoFile,
   onSelectChatCitation,
   mountChat,
+  fileFilterInputRef,
 }: RightInspectorRailProps) {
   const isRtl = language === "ar";
   const t = getUiCopy(language);
@@ -65,12 +68,13 @@ export function RightInspectorRail({
   const tabs: Array<{
     id: InspectorTab;
     label: string;
+    shortcut: string;
     Icon: typeof CodeIcon;
   }> = [
-    { id: "code", label: t.inspector.codeTab, Icon: CodeIcon },
-    { id: "files", label: t.inspector.filesTab, Icon: FolderIcon },
-    { id: "graph", label: t.inspector.graphTab, Icon: GraphIcon },
-    { id: "chat", label: t.inspector.askTab, Icon: MessageSquareIcon },
+    { id: "code", label: t.inspector.codeTab, shortcut: "1", Icon: CodeIcon },
+    { id: "files", label: t.inspector.filesTab, shortcut: "2", Icon: FolderIcon },
+    { id: "graph", label: t.inspector.graphTab, shortcut: "3", Icon: GraphIcon },
+    { id: "chat", label: t.inspector.askTab, shortcut: "4", Icon: MessageSquareIcon },
   ];
 
   return (
@@ -81,7 +85,7 @@ export function RightInspectorRail({
         aria-label={t.inspector.tablistAria}
         className="grid h-11 shrink-0 grid-cols-4 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)]"
       >
-        {tabs.map(({ id, label, Icon }) => {
+        {tabs.map(({ id, label, shortcut, Icon }) => {
           const active = rightTab === id;
           return (
             <button
@@ -89,6 +93,7 @@ export function RightInspectorRail({
               type="button"
               role="tab"
               aria-selected={active}
+              title={`${label} (${shortcut})`}
               onClick={() => onChangeTab(id)}
               className={`inline-flex items-center justify-center gap-1 border-b-2 px-1.5 text-xs font-medium transition-colors ${
                 active
@@ -140,6 +145,7 @@ export function RightInspectorRail({
       >
         <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-2.5">
           <input
+            ref={fileFilterInputRef}
             type="search"
             value={fileFilter}
             onChange={(e) => onChangeFileFilter(e.target.value)}

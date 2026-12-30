@@ -45,6 +45,8 @@ export interface UiCopy {
     hideApiKey: string;
     invalidRepoError: string;
     tryLive: string;
+    recentWalks: string;
+    clearRecent: string;
     specimenPreviewAria: string;
     specimenLiveLabel: string;
     specimenCopy: Record<AudienceMode, string>;
@@ -99,6 +101,8 @@ export interface UiCopy {
     starsUnit: string;
     cachedBadge: string;
     exportOnboarding: string;
+    trailProgressLabel: (visited: number, total: number) => string;
+    shortcutsButton: string;
   };
   walkthrough: {
     problemSolved: string;
@@ -229,6 +233,16 @@ export interface UiCopy {
     connectionInterrupted: string;
     starterPrompts: Record<AudienceMode, string[]>;
   };
+  shortcuts: {
+    title: string;
+    closeAria: string;
+    nextChapter: string;
+    prevChapter: string;
+    switchPanels: string;
+    filterFiles: string;
+    toggleHelp: string;
+    closeModal: string;
+  };
 }
 
 const EN_COPY: UiCopy = {
@@ -262,6 +276,8 @@ const EN_COPY: UiCopy = {
     hideApiKey: "Hide API key",
     invalidRepoError: "Invalid GitHub repository URL.",
     tryLive: "Try live:",
+    recentWalks: "Recent walks:",
+    clearRecent: "Clear",
     specimenPreviewAria: "Preview audience modes",
     specimenLiveLabel: "Live example",
     specimenCopy: {
@@ -374,6 +390,9 @@ const EN_COPY: UiCopy = {
     starsUnit: "stars",
     cachedBadge: "Cached",
     exportOnboarding: "Export ONBOARDING.md",
+    trailProgressLabel: (visited: number, total: number) =>
+      `${visited}/${total} steps read`,
+    shortcutsButton: "Shortcuts",
   },
   walkthrough: {
     problemSolved: "Problem Solved",
@@ -422,7 +441,7 @@ const EN_COPY: UiCopy = {
     parsedFrom: "Parsed from: ",
   },
   inspector: {
-    tablistAria: "Code, files, graph, and chat panels",
+    tablistAria: "Inspector panels",
     codeTab: "Code",
     filesTab: "Files",
     graphTab: "Graph",
@@ -545,6 +564,16 @@ const EN_COPY: UiCopy = {
       ],
     },
   },
+  shortcuts: {
+    title: "Keyboard shortcuts",
+    closeAria: "Close shortcuts",
+    nextChapter: "Next chapter in guided walk",
+    prevChapter: "Previous chapter in guided walk",
+    switchPanels: "Switch Code, Files, Graph, Ask",
+    filterFiles: "Search repository files",
+    toggleHelp: "Show or hide shortcuts",
+    closeModal: "Close open dialog",
+  },
 };
 
 const AR_COPY: UiCopy = {
@@ -579,6 +608,8 @@ const AR_COPY: UiCopy = {
     invalidRepoError:
       "رابط المشروع غير صالح. استخدم الصيغة owner/repo أو رابط GitHub الكامل.",
     tryLive: "جرّب على مشروع جاهز:",
+    recentWalks: "آخر المشاريع:",
+    clearRecent: "مسح",
     specimenPreviewAria: "معاينة مستويات الشرح",
     specimenLiveLabel: "مثال حي",
     specimenCopy: {
@@ -691,6 +722,9 @@ const AR_COPY: UiCopy = {
     starsUnit: "نجمة",
     cachedBadge: "نسخة مخزنة",
     exportOnboarding: "تصدير ONBOARDING.md",
+    trailProgressLabel: (visited: number, total: number) =>
+      `${visited} من ${total} خطوات`,
+    shortcutsButton: "اختصارات",
   },
   walkthrough: {
     problemSolved: "المشكلة التي يحلها",
@@ -739,7 +773,7 @@ const AR_COPY: UiCopy = {
     parsedFrom: "مستخرج من: ",
   },
   inspector: {
-    tablistAria: "لوحة الكود والملفات والمخطط والمحادثة",
+    tablistAria: "لوحة الفحص",
     codeTab: "الكود",
     filesTab: "الملفات",
     graphTab: "المخطط",
@@ -859,6 +893,16 @@ const AR_COPY: UiCopy = {
         "ما أبرز المخاطر التقنية أو النواقص الحالية؟",
       ],
     },
+  },
+  shortcuts: {
+    title: "اختصارات لوحة المفاتيح",
+    closeAria: "إغلاق الاختصارات",
+    nextChapter: "الخطوة التالية في الجولة",
+    prevChapter: "الخطوة السابقة في الجولة",
+    switchPanels: "التبديل بين الكود والملفات والمخطط واسأل",
+    filterFiles: "البحث في ملفات المشروع",
+    toggleHelp: "عرض أو إخفاء الاختصارات",
+    closeModal: "إغلاق النافذة المفتوحة",
   },
 };
 

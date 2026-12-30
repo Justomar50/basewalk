@@ -100,6 +100,7 @@ export interface CachedAnalyzedRepository {
   modelUsed: string;
   walkthrough: CachedWalkthroughData;
   onboardingMarkdown: string;
+  fileTree?: string[];
   stats: {
     totalFilesInRepo: number;
     analyzedFilesCount: number;
@@ -230,6 +231,17 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
+function isMissingFileTreeColumnError(
+  err: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  return (
+    err.code === "42703" ||
+    err.code === "PGRST204" ||
+    /file_tree/i.test(err.message ?? "")
+  );
+}
+
 export async function getCachedWalkthrough(params: {
   owner: string;
   repo: string;
@@ -256,30 +268,45 @@ export async function getCachedWalkthrough(params: {
 
     if (repoErr || !repoRow) return null;
 
-    let query = supabase
-      .from("walkthroughs")
-      .select(
-        "commit_sha, language, audience_mode, story, tldr, architecture_mermaid, setup_guide, tour_steps, onboarding_markdown, model_used, total_files_count, analyzed_files_count"
-      )
-      .eq("repository_id", repoRow.id)
-      .eq("language", params.language)
-      .eq("audience_mode", requestedAudienceMode);
+    const baseColumns =
+      "commit_sha, language, audience_mode, story, tldr, architecture_mermaid, setup_guide, tour_steps, onboarding_markdown, model_used, total_files_count, analyzed_files_count";
 
-    if (params.commitSha) {
-      query = query.eq("commit_sha", params.commitSha);
-    } else {
-      query = query.order("created_at", { ascending: false }).limit(1);
+    const runWalkthroughQuery = (columns: string) => {
+      let query = supabase
+        .from("walkthroughs")
+        .select(columns)
+        .eq("repository_id", repoRow.id)
+        .eq("language", params.language)
+        .eq("audience_mode", requestedAudienceMode);
+
+      if (params.commitSha) {
+        query = query.eq("commit_sha", params.commitSha);
+      } else {
+        query = query.order("created_at", { ascending: false }).limit(1);
+      }
+
+      return query.maybeSingle();
+    };
+
+    let { data: wtRow, error: wtErr } = await runWalkthroughQuery(
+      `${baseColumns}, file_tree`
+    );
+
+    if (wtErr && isMissingFileTreeColumnError(wtErr)) {
+      const retry = await runWalkthroughQuery(baseColumns);
+      wtRow = retry.data;
+      wtErr = retry.error;
     }
 
-    const { data: wtRow, error: wtErr } = await query.maybeSingle();
     if (wtErr || !wtRow) return null;
 
-    const tourSteps = normalizeCachedTourSteps(wtRow.tour_steps);
+    const wtRecord = wtRow as unknown as Record<string, unknown>;
+    const tourSteps = normalizeCachedTourSteps(wtRecord.tour_steps);
     if (tourSteps.length === 0) return null;
-    const setupGuide = normalizeCachedSetupGuide(wtRow.setup_guide);
-    const story: CachedStory = isValidCachedStory(wtRow.story)
-      ? wtRow.story
-      : buildFallbackStory(String(wtRow.tldr ?? ""));
+    const setupGuide = normalizeCachedSetupGuide(wtRecord.setup_guide);
+    const story: CachedStory = isValidCachedStory(wtRecord.story)
+      ? wtRecord.story
+      : buildFallbackStory(String(wtRecord.tldr ?? ""));
 
     let totalCitations = 0;
     let verifiedCitations = 0;
@@ -293,9 +320,14 @@ export async function getCachedWalkthrough(params: {
     const owner = String(repoRow.owner);
     const repo = String(repoRow.name);
     const resolvedAudienceMode: AudienceMode =
-      wtRow.audience_mode === "developer" || wtRow.audience_mode === "founder"
-        ? wtRow.audience_mode
+      wtRecord.audience_mode === "developer" ||
+      wtRecord.audience_mode === "founder"
+        ? wtRecord.audience_mode
         : "beginner";
+
+    const cachedFileTree = Array.isArray(wtRecord.file_tree)
+      ? wtRecord.file_tree.filter((p): p is string => typeof p === "string")
+      : undefined;
 
     return {
       metadata: {
@@ -304,31 +336,40 @@ export async function getCachedWalkthrough(params: {
         fullName: `${owner}/${repo}`,
         description: repoRow.description ?? null,
         defaultBranch: repoRow.default_branch ?? "main",
-        latestCommitSha: wtRow.commit_sha ?? repoRow.latest_commit_sha ?? "main",
+        latestCommitSha:
+          typeof wtRecord.commit_sha === "string"
+            ? wtRecord.commit_sha
+            : (repoRow.latest_commit_sha ?? "main"),
         primaryLanguage: repoRow.primary_language ?? null,
         starsCount: repoRow.stars_count ?? 0,
         isPrivate: Boolean(repoRow.is_private),
         htmlUrl: `https://github.com/${owner}/${repo}`,
       },
-      language: wtRow.language as SupportedLanguage,
+      language: wtRecord.language as SupportedLanguage,
       audienceMode: resolvedAudienceMode,
-      modelUsed: wtRow.model_used,
+      modelUsed: String(wtRecord.model_used ?? "unknown"),
       walkthrough: {
         story,
-        tldr: wtRow.tldr,
-        architectureMermaid: wtRow.architecture_mermaid ?? undefined,
+        tldr: String(wtRecord.tldr ?? ""),
+        architectureMermaid:
+          typeof wtRecord.architecture_mermaid === "string"
+            ? wtRecord.architecture_mermaid
+            : undefined,
         tourSteps,
         setupGuide,
       },
-      onboardingMarkdown: wtRow.onboarding_markdown,
+      onboardingMarkdown: String(wtRecord.onboarding_markdown ?? ""),
+      ...(cachedFileTree && cachedFileTree.length > 0
+        ? { fileTree: cachedFileTree }
+        : {}),
       stats: {
         totalFilesInRepo:
-          typeof wtRow.total_files_count === "number"
-            ? wtRow.total_files_count
+          typeof wtRecord.total_files_count === "number"
+            ? wtRecord.total_files_count
             : 0,
         analyzedFilesCount:
-          typeof wtRow.analyzed_files_count === "number"
-            ? wtRow.analyzed_files_count
+          typeof wtRecord.analyzed_files_count === "number"
+            ? wtRecord.analyzed_files_count
             : 0,
         totalCitations,
         verifiedCitations,
@@ -417,24 +458,44 @@ export async function saveCachedWalkthrough(
       }
     }
 
-    const { error: wtErr } = await supabase.from("walkthroughs").upsert(
-      {
-        repository_id: repositoryId,
-        commit_sha: result.metadata.latestCommitSha,
-        language: result.language,
-        audience_mode: effectiveAudienceMode,
-        story: result.walkthrough.story,
-        tldr: result.walkthrough.tldr,
-        architecture_mermaid: result.walkthrough.architectureMermaid ?? null,
-        setup_guide: result.walkthrough.setupGuide,
-        tour_steps: result.walkthrough.tourSteps,
-        onboarding_markdown: result.onboardingMarkdown,
-        model_used: result.modelUsed,
-        total_files_count: result.stats.totalFilesInRepo,
-        analyzed_files_count: result.stats.analyzedFilesCount,
-      },
-      { onConflict: "repository_id,commit_sha,language,audience_mode" }
-    );
+    const baseUpsertRow = {
+      repository_id: repositoryId,
+      commit_sha: result.metadata.latestCommitSha,
+      language: result.language,
+      audience_mode: effectiveAudienceMode,
+      story: result.walkthrough.story,
+      tldr: result.walkthrough.tldr,
+      architecture_mermaid: result.walkthrough.architectureMermaid ?? null,
+      setup_guide: result.walkthrough.setupGuide,
+      tour_steps: result.walkthrough.tourSteps,
+      onboarding_markdown: result.onboardingMarkdown,
+      model_used: result.modelUsed,
+      total_files_count: result.stats.totalFilesInRepo,
+      analyzed_files_count: result.stats.analyzedFilesCount,
+    };
+
+    const rowWithFileTree = {
+      ...baseUpsertRow,
+      file_tree:
+        Array.isArray(result.fileTree) && result.fileTree.length > 0
+          ? result.fileTree.slice(0, 250)
+          : null,
+    };
+
+    let { error: wtErr } = await supabase
+      .from("walkthroughs")
+      .upsert(rowWithFileTree, {
+        onConflict: "repository_id,commit_sha,language,audience_mode",
+      });
+
+    if (wtErr && isMissingFileTreeColumnError(wtErr)) {
+      const retry = await supabase
+        .from("walkthroughs")
+        .upsert(baseUpsertRow, {
+          onConflict: "repository_id,commit_sha,language,audience_mode",
+        });
+      wtErr = retry.error;
+    }
 
     if (wtErr) {
       console.warn("[db/cache] Failed to upsert walkthrough:", wtErr);

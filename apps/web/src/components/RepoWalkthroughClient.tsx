@@ -13,6 +13,7 @@ import type {
 } from "@basewalk/core/schemas";
 import { AUDIENCE_MODES, getUiCopy } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/hooks";
+import { recordRecentWalk } from "@/lib/recent-walks";
 import { WalkthroughView } from "@/components/WalkthroughView";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import {
@@ -126,6 +127,18 @@ export function RepoWalkthroughClient({
       window.removeEventListener("scroll", updateProgress);
       window.removeEventListener("resize", updateProgress);
     };
+  }, [result]);
+
+  useEffect(() => {
+    if (!result) return;
+    recordRecentWalk({
+      owner: result.metadata.owner,
+      repo: result.metadata.repo,
+      fullName: result.metadata.fullName,
+      primaryLanguage: result.metadata.primaryLanguage,
+      language: result.language,
+      audienceMode: result.audienceMode,
+    });
   }, [result]);
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import type { AnalyzedRepositoryResult } from "@basewalk/core/schemas";
 import { getUiCopy } from "@/lib/i18n";
 import { isSafeGitHubUrl } from "@/lib/hooks";
 import {
+  CheckIcon,
   DownloadIcon,
   ExternalLinkIcon,
   HistoryIcon,
@@ -15,10 +16,12 @@ interface WalkthroughSidebarProps {
   data: AnalyzedRepositoryResult;
   cached: boolean;
   activeSectionId: string;
+  visitedSteps: ReadonlySet<number>;
   isChatActive: boolean;
   onNavigateSection: (sectionId: string, tourStepNumber?: number) => void;
   onOpenAskCodebase: () => void;
   onOpenExportModal: () => void;
+  onOpenShortcuts: () => void;
 }
 
 function formatStepNumber(n: number): string {
@@ -29,13 +32,18 @@ export function WalkthroughSidebar({
   data,
   cached,
   activeSectionId,
+  visitedSteps,
   isChatActive,
   onNavigateSection,
   onOpenAskCodebase,
   onOpenExportModal,
+  onOpenShortcuts,
 }: WalkthroughSidebarProps) {
   const isRtl = data.language === "ar";
   const t = getUiCopy(data.language);
+  const totalSteps = data.walkthrough.tourSteps.length;
+  const visitedCount = Math.min(visitedSteps.size, totalSteps);
+  const progressPct = totalSteps > 0 ? Math.round((visitedCount / totalSteps) * 100) : 0;
 
   const navLinkClass = (id: string) =>
     `flex w-full items-center gap-2 rounded-e-md px-3 py-1.5 text-[12.5px] transition-colors ${
@@ -98,6 +106,8 @@ export function WalkthroughSidebar({
           <div className="space-y-0.5">
             {data.walkthrough.tourSteps.map((step) => {
               const id = `tour-step-${step.stepNumber}`;
+              const isActive = activeSectionId === id;
+              const isVisited = visitedSteps.has(step.stepNumber);
               return (
                 <button
                   key={step.stepNumber}
@@ -105,10 +115,21 @@ export function WalkthroughSidebar({
                   onClick={() => onNavigateSection(id, step.stepNumber)}
                   className={navLinkClass(id)}
                 >
-                  <span className="shrink-0 font-mono text-[11px] text-[var(--accent)] tabular-nums">
+                  <span
+                    className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                      isActive
+                        ? "font-semibold text-[var(--accent)]"
+                        : isVisited
+                          ? "text-[var(--verified-text)]"
+                          : "text-[var(--text-muted)]"
+                    }`}
+                  >
                     {formatStepNumber(step.stepNumber)}
                   </span>
-                  <span className="truncate">{step.title}</span>
+                  <span className="min-w-0 flex-1 truncate">{step.title}</span>
+                  {isVisited && !isActive && (
+                    <CheckIcon className="h-3 w-3 shrink-0 text-[var(--verified-text)] opacity-75" />
+                  )}
                 </button>
               );
             })}
@@ -172,8 +193,34 @@ export function WalkthroughSidebar({
         </div>
       </nav>
 
-      {/* Sidebar Footer: Compact Mono Telemetry + Export ONBOARDING.md */}
+      {/* Sidebar Footer: Trail Progress + Compact Telemetry + Export */}
       <div className="mt-auto space-y-3 border-t border-[var(--border-subtle)] pt-4">
+        {totalSteps > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+              <span className="tabular-nums">
+                {t.sidebar.trailProgressLabel(visitedCount, totalSteps)}
+              </span>
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className="hidden items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] lg:inline-flex"
+              >
+                <span>{t.sidebar.shortcutsButton}</span>
+                <kbd className="rounded border border-[var(--border-strong)] bg-[var(--bg-inset)] px-1 font-mono text-[10px] text-[var(--text-secondary)]">
+                  ?
+                </kbd>
+              </button>
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent-solid)] transition-[width] duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="space-y-1.5 font-mono text-[11px] text-[var(--text-muted)]">
           <div className="flex items-center justify-between gap-2">
             <a

@@ -8,6 +8,11 @@ import {
 } from "@basewalk/core/schemas";
 import { AUDIENCE_MODES, getUiCopy, type UiLanguage } from "@/lib/i18n";
 import { BYOK_STORAGE_KEY } from "@/lib/localize-error";
+import {
+  clearRecentWalks,
+  readRecentWalks,
+  type RecentWalkEntry,
+} from "@/lib/recent-walks";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import {
   ArrowRightIcon,
@@ -127,9 +132,14 @@ export default function HomePage() {
   const [apiKey, setApiKey] = useState("");
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recentWalks, setRecentWalks] = useState<RecentWalkEntry[]>([]);
 
   const isRtl = language === "ar";
   const t = getUiCopy(language);
+
+  useEffect(() => {
+    setRecentWalks(readRecentWalks());
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -374,29 +384,64 @@ export default function HomePage() {
             </form>
 
             {/* Quick-Try Live Strip */}
-            <div className="mt-7 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-5">
-              <span className="text-xs font-medium text-[var(--text-muted)]">
-                {t.home.tryLive}
-              </span>
-              {SAMPLE_REPOS.map((sample) => (
-                <button
-                  key={sample.slug}
-                  type="button"
-                  onClick={() => {
-                    setRepoInput(sample.slug);
-                    navigateToRepo(sample.slug);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
-                >
-                  <bdi dir="ltr">{sample.slug}</bdi>
-                </button>
-              ))}
+            <div className="mt-7 space-y-3 border-t border-[var(--border-subtle)] pt-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-[var(--text-muted)]">
+                  {t.home.tryLive}
+                </span>
+                {SAMPLE_REPOS.map((sample) => (
+                  <button
+                    key={sample.slug}
+                    type="button"
+                    onClick={() => {
+                      setRepoInput(sample.slug);
+                      navigateToRepo(sample.slug);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
+                  >
+                    <bdi dir="ltr">{sample.slug}</bdi>
+                  </button>
+                ))}
+              </div>
+
+              {recentWalks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    {t.home.recentWalks}
+                  </span>
+                  {recentWalks.map((item) => (
+                    <button
+                      key={item.fullName}
+                      type="button"
+                      onClick={() => {
+                        router.push(
+                          `/${encodeURIComponent(item.owner)}/${encodeURIComponent(item.repo)}?lang=${language}&mode=${item.audienceMode}`
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
+                    >
+                      <bdi dir="ltr">{item.fullName}</bdi>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearRecentWalks();
+                      setRecentWalks([]);
+                    }}
+                    className="text-[11px] text-[var(--text-muted)] underline-offset-4 transition-colors hover:text-[var(--text-primary)] hover:underline"
+                  >
+                    {t.home.clearRecent}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
           {/* End Column: Interactive Walkthrough Example */}
           <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-sidebar)]">
+            <div className="bg-dot-grid rounded-2xl border border-[var(--border-subtle)] p-2">
+              <div className="overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-sidebar)]">
               {/* Example Frame Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2.5">
                 <div className="flex items-center gap-2 text-xs">
@@ -521,6 +566,7 @@ export default function HomePage() {
                     {t.home.openFullWalkthrough}
                   </button>
                 </div>
+              </div>
               </div>
             </div>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { getUiCopy } from "@/lib/i18n";
 import { useCopyFeedback, useEscapeKey } from "@/lib/hooks";
 import { CheckIcon, CopyIcon, DownloadIcon, XIcon } from "@/components/Icons";
@@ -27,6 +28,20 @@ export function ExportOnboardingModal({
   const t = getUiCopy(language);
   const { copied: copiedMarkdown, copy: copyMarkdown } = useCopyFeedback(2000);
   const { copied: copiedBadge, copy: copyBadge } = useCopyFeedback(2000);
+  const [activeOrigin, setActiveOrigin] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setActiveOrigin(window.location.origin);
+    }
+  }, []);
+
+  const resolvedMarkdown = useMemo(() => {
+    if (!activeOrigin || activeOrigin === "http://localhost:3000") {
+      return onboardingMarkdown;
+    }
+    return onboardingMarkdown.replaceAll("http://localhost:3000", activeOrigin);
+  }, [activeOrigin, onboardingMarkdown]);
 
   useEscapeKey(open, onClose);
 
@@ -36,16 +51,15 @@ export function ExportOnboardingModal({
 
   function handleCopyBadge() {
     const appOrigin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/+$/, "") ||
-          "https://basewalk.dev";
+      activeOrigin ||
+      process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/+$/, "") ||
+      "https://basewalk.dev";
     const badgeMarkdown = `[![Walk on Basewalk](${appOrigin}${badgeRelativePath})](${appOrigin}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)})`;
     void copyBadge(badgeMarkdown);
   }
 
   function handleDownloadMarkdown() {
-    const blob = new Blob([onboardingMarkdown], {
+    const blob = new Blob([resolvedMarkdown], {
       type: "text/markdown;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
@@ -84,7 +98,7 @@ export function ExportOnboardingModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void copyMarkdown(onboardingMarkdown)}
+              onClick={() => void copyMarkdown(resolvedMarkdown)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
             >
               {copiedMarkdown ? (
@@ -158,7 +172,7 @@ export function ExportOnboardingModal({
             dir="ltr"
             className="whitespace-pre-wrap text-left font-mono text-xs leading-relaxed text-[var(--text-secondary)]"
           >
-            {onboardingMarkdown}
+            {resolvedMarkdown}
           </pre>
         </div>
       </div>

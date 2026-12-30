@@ -15,6 +15,7 @@ import { MermaidDiagram } from "@/components/MermaidDiagram";
 import { WalkthroughSidebar } from "@/components/walkthrough/WalkthroughSidebar";
 import { LocalSetupSection } from "@/components/walkthrough/LocalSetupSection";
 import { ExportOnboardingModal } from "@/components/walkthrough/ExportOnboardingModal";
+import { KeyboardShortcutsModal } from "@/components/walkthrough/KeyboardShortcutsModal";
 import {
   RightInspectorRail,
   type InspectorTab,
@@ -99,6 +100,13 @@ export function WalkthroughView({
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [visitedSteps, setVisitedSteps] = useState<Set<number>>(() => {
+    const firstStep = data.walkthrough.tourSteps[0]?.stepNumber;
+    return firstStep !== undefined ? new Set([firstStep]) : new Set();
+  });
+
+  const fileFilterInputRef = useRef<HTMLInputElement | null>(null);
 
   const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>(
     () => {
@@ -259,7 +267,16 @@ export function WalkthroughView({
           );
 
         if (visible[0]?.target.id) {
-          setActiveSectionId(visible[0].target.id);
+          const nextId = visible[0].target.id;
+          setActiveSectionId(nextId);
+          if (nextId.startsWith("tour-step-")) {
+            const stepNum = Number(nextId.slice("tour-step-".length));
+            if (Number.isFinite(stepNum)) {
+              setVisitedSteps((prev) =>
+                prev.has(stepNum) ? prev : new Set(prev).add(stepNum)
+              );
+            }
+          }
         }
       },
       {
@@ -294,25 +311,126 @@ export function WalkthroughView({
     });
   }, []);
 
-  function navigateToSection(sectionId: string, tourStepNumber?: number) {
-    setActiveSectionId(sectionId);
-    onCloseMobileNav?.();
+  const navigateToSection = useCallback(
+    (sectionId: string, tourStepNumber?: number) => {
+      setActiveSectionId(sectionId);
+      onCloseMobileNav?.();
 
-    if (tourStepNumber !== undefined) {
-      const targetStep = data.walkthrough.tourSteps.find(
-        (s) => s.stepNumber === tourStepNumber
-      );
-      if (targetStep?.citations[0]) {
-        setSelectedCitation(targetStep.citations[0]);
+      if (tourStepNumber !== undefined) {
+        setVisitedSteps((prev) =>
+          prev.has(tourStepNumber) ? prev : new Set(prev).add(tourStepNumber)
+        );
+        const targetStep = data.walkthrough.tourSteps.find(
+          (s) => s.stepNumber === tourStepNumber
+        );
+        if (targetStep?.citations[0]) {
+          setSelectedCitation(targetStep.citations[0]);
+        }
+        triggerStepFlash(tourStepNumber);
       }
-      triggerStepFlash(tourStepNumber);
+
+      requestAnimationFrame(() => {
+        const el = document.getElementById(sectionId);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    },
+    [data.walkthrough.tourSteps, onCloseMobileNav, triggerStepFlash]
+  );
+
+  // Power-user keyboard shortcuts (J/K chapter nav, 1-4 inspector tabs, / file search, ? shortcuts)
+  useEffect(() => {
+    function isEditableTarget(target: EventTarget | null): boolean {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true;
+      }
+      return Boolean(el.isContentEditable);
     }
 
-    requestAnimationFrame(() => {
-      const el = document.getElementById(sectionId);
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (shortcutsOpen || exportModalOpen || mobileNavOpen || mobileSheetOpen || mobileChatOpen) {
+        return;
+      }
+
+      if (e.key === "/") {
+        if (!isDesktop) return;
+        e.preventDefault();
+        setRightTab("files");
+        requestAnimationFrame(() => {
+          fileFilterInputRef.current?.focus();
+        });
+        return;
+      }
+
+      if (isDesktop && (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4")) {
+        const tabMap: Record<string, InspectorTab> = {
+          "1": "code",
+          "2": "files",
+          "3": "graph",
+          "4": "chat",
+        };
+        const nextTab = tabMap[e.key];
+        if (nextTab) {
+          e.preventDefault();
+          setRightTab(nextTab);
+        }
+        return;
+      }
+
+      if (e.key === "j" || e.key === "J" || e.key === "k" || e.key === "K") {
+        const steps = data.walkthrough.tourSteps;
+        if (steps.length === 0) return;
+        e.preventDefault();
+
+        const currentIdx = activeSectionId.startsWith("tour-step-")
+          ? steps.findIndex(
+              (s) => `tour-step-${s.stepNumber}` === activeSectionId
+            )
+          : -1;
+
+        const isNext = e.key === "j" || e.key === "J";
+        const targetIdx = isNext
+          ? currentIdx < 0
+            ? 0
+            : Math.min(steps.length - 1, currentIdx + 1)
+          : currentIdx <= 0
+            ? 0
+            : currentIdx - 1;
+
+        const targetStep = steps[targetIdx];
+        if (targetStep) {
+          navigateToSection(
+            `tour-step-${targetStep.stepNumber}`,
+            targetStep.stepNumber
+          );
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeSectionId,
+    data.walkthrough.tourSteps,
+    exportModalOpen,
+    isDesktop,
+    mobileChatOpen,
+    mobileNavOpen,
+    mobileSheetOpen,
+    navigateToSection,
+    shortcutsOpen,
+  ]);
 
   function toggleStepExplanation(stepNumber: number) {
     setExpandedSteps((prev) => ({
@@ -368,10 +486,12 @@ export function WalkthroughView({
             data={data}
             cached={cached}
             activeSectionId={activeSectionId}
+            visitedSteps={visitedSteps}
             isChatActive={rightTab === "chat"}
             onNavigateSection={navigateToSection}
             onOpenAskCodebase={handleOpenAskCodebase}
             onOpenExportModal={handleOpenExportModal}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
           />
         </aside>
 
@@ -559,146 +679,166 @@ export function WalkthroughView({
                 </div>
               )}
 
-              {data.walkthrough.tourSteps.map((step) => {
-                const isExpanded = Boolean(expandedSteps[step.stepNumber]);
-                const isFlashed = flashedStepNumber === step.stepNumber;
-                const layerStyle = LAYER_STYLES[step.layer];
-                const layerLabel = t.walkthrough.layers[step.layer];
+              {/* Cartographic Trail: Guided Walk Chapters */}
+              <div className="relative space-y-10 border-s border-[var(--border-subtle)] ps-6 sm:ps-7">
+                {data.walkthrough.tourSteps.map((step) => {
+                  const isExpanded = Boolean(expandedSteps[step.stepNumber]);
+                  const isFlashed = flashedStepNumber === step.stepNumber;
+                  const isActiveStep =
+                    activeSectionId === `tour-step-${step.stepNumber}`;
+                  const isVisitedStep = visitedSteps.has(step.stepNumber);
+                  const layerStyle = LAYER_STYLES[step.layer];
+                  const layerLabel = t.walkthrough.layers[step.layer];
 
-                return (
-                  <article
-                    id={`tour-step-${step.stepNumber}`}
-                    key={step.stepNumber}
-                    className="scroll-mt-20 border-t border-[var(--border-subtle)] pt-9"
-                  >
-                    <div
-                      className={`rounded-xl transition-shadow ${
-                        isFlashed ? "animate-bw-flash -m-4 p-4" : ""
-                      }`}
+                  return (
+                    <article
+                      id={`tour-step-${step.stepNumber}`}
+                      key={step.stepNumber}
+                      className="relative scroll-mt-20 border-t border-[var(--border-subtle)] pt-8 first:border-t-0 first:pt-0"
                     >
-                      {/* Heading Row */}
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="font-mono text-sm font-semibold text-[var(--accent)] tabular-nums">
-                          {formatStepNumber(step.stepNumber)}
-                        </span>
-                        <h2 className="font-display text-xl font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-                          {step.title}
-                        </h2>
-                        <span
-                          className="rounded-md px-2 py-0.5 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: layerStyle.bgVar,
-                            color: layerStyle.textVar,
-                          }}
-                        >
-                          {layerLabel}
-                        </span>
-                      </div>
+                      {/* Anchored Cartographic Trail Node */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -start-[30px] sm:-start-[34px] top-9 first:top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-[var(--bg-canvas)] transition-colors ${
+                          isActiveStep
+                            ? "bg-[var(--accent-solid)]"
+                            : isVisitedStep
+                              ? "bg-[var(--verified-text)]"
+                              : "border border-[var(--border-strong)] bg-[var(--bg-canvas)]"
+                        }`}
+                      />
 
-                      {/* Inline Clickable Verified File Badges */}
-                      {step.citations.length > 0 && (
-                        <div dir="ltr" className="mt-3.5 flex flex-wrap gap-2">
-                          {step.citations.map((citation, idx) => {
-                            const isSelected =
-                              selectedCitation?.filePath ===
-                                citation.filePath &&
-                              selectedCitation?.startLine ===
-                                citation.startLine;
-
-                            return (
-                              <button
-                                key={`${citation.filePath}-${citation.startLine}-${idx}`}
-                                type="button"
-                                onClick={() =>
-                                  handleSelectCitation(
-                                    citation,
-                                    step.stepNumber
-                                  )
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11.5px] transition-colors ${
-                                  isSelected
-                                    ? "border-[var(--accent-solid)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
-                                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                                }`}
-                              >
-                                <CodeIcon
-                                  className={`h-3 w-3 shrink-0 ${
-                                    isSelected
-                                      ? "text-[var(--accent)]"
-                                      : "opacity-70"
-                                  }`}
-                                />
-                                <span>
-                                  {citation.filePath} #L{citation.startLine}-L
-                                  {citation.endLine}
-                                </span>
-                                {citation.verified && (
-                                  <ShieldCheckIcon className="h-3 w-3 shrink-0 text-[var(--verified-text)]" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Primary Reading Prose */}
-                      <p className="mt-4 max-w-[66ch] text-[15.5px] leading-[1.75] text-[var(--text-primary)]">
-                        {step.plainSummary}
-                      </p>
-
-                      {/* Collapsible Technical Deep Dive */}
-                      <div className="mt-4">
-                        <button
-                          type="button"
-                          onClick={() => toggleStepExplanation(step.stepNumber)}
-                          aria-expanded={isExpanded}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-hover)]"
-                        >
-                          <ChevronDownIcon
-                            className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                              isExpanded ? "rotate-180" : ""
-                            }`}
-                          />
-                          <span>
-                            {isExpanded
-                              ? t.walkthrough.hideDeepDive
-                              : t.walkthrough.showDeepDive}
+                      <div
+                        className={`rounded-xl transition-shadow ${
+                          isFlashed ? "animate-bw-flash -m-4 p-4" : ""
+                        }`}
+                      >
+                        {/* Heading Row */}
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="font-mono text-sm font-semibold text-[var(--accent)] tabular-nums">
+                            {formatStepNumber(step.stepNumber)}
                           </span>
-                        </button>
+                          <h2 className="font-display text-xl font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                            {step.title}
+                          </h2>
+                          <span
+                            className="rounded-md px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: layerStyle.bgVar,
+                              color: layerStyle.textVar,
+                            }}
+                          >
+                            {layerLabel}
+                          </span>
+                        </div>
 
-                        {isExpanded && (
-                          <div className="animate-bw-fade-in mt-3.5 space-y-3 border-s border-[var(--border-strong)] ps-4 text-sm leading-[1.75] text-[var(--text-secondary)]">
-                            <p className="max-w-[64ch]">{step.explanation}</p>
-                            <p className="max-w-[64ch] text-[13px] text-[var(--text-secondary)]">
-                              <span className="font-semibold text-[var(--text-primary)]">
-                                {t.walkthrough.whyItMatters}
+                        {/* Inline Clickable Verified File Badges */}
+                        {step.citations.length > 0 && (
+                          <div dir="ltr" className="mt-3.5 flex flex-wrap gap-2">
+                            {step.citations.map((citation, idx) => {
+                              const isSelected =
+                                selectedCitation?.filePath ===
+                                  citation.filePath &&
+                                selectedCitation?.startLine ===
+                                  citation.startLine;
+
+                              return (
+                                <button
+                                  key={`${citation.filePath}-${citation.startLine}-${idx}`}
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectCitation(
+                                      citation,
+                                      step.stepNumber
+                                    )
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11.5px] transition-colors ${
+                                    isSelected
+                                      ? "border-[var(--accent-solid)] bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                                  }`}
+                                >
+                                  <CodeIcon
+                                    className={`h-3 w-3 shrink-0 ${
+                                      isSelected
+                                        ? "text-[var(--accent)]"
+                                        : "opacity-70"
+                                    }`}
+                                  />
+                                  <span>
+                                    {citation.filePath} #L{citation.startLine}-L
+                                    {citation.endLine}
+                                  </span>
+                                  {citation.verified && (
+                                    <ShieldCheckIcon className="h-3 w-3 shrink-0 text-[var(--verified-text)]" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Primary Reading Prose */}
+                        <p className="mt-4 max-w-[66ch] text-[15.5px] leading-[1.75] text-[var(--text-primary)]">
+                          {step.plainSummary}
+                        </p>
+
+                        {/* Collapsible Technical Deep Dive */}
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleStepExplanation(step.stepNumber)
+                            }
+                            aria-expanded={isExpanded}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-hover)]"
+                          >
+                            <ChevronDownIcon
+                              className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                isExpanded ? "rotate-180" : ""
+                              }`}
+                            />
+                            <span>
+                              {isExpanded
+                                ? t.walkthrough.hideDeepDive
+                                : t.walkthrough.showDeepDive}
+                            </span>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="animate-bw-fade-in mt-3.5 space-y-3 border-s border-[var(--border-strong)] ps-4 text-sm leading-[1.75] text-[var(--text-secondary)]">
+                              <p className="max-w-[64ch]">{step.explanation}</p>
+                              <p className="max-w-[64ch] text-[13px] text-[var(--text-secondary)]">
+                                <span className="font-semibold text-[var(--text-primary)]">
+                                  {t.walkthrough.whyItMatters}
+                                </span>
+                                {step.whyItMatters}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Subtle Handoff Connector */}
+                        {step.handoff && (
+                          <div className="mt-4 flex items-start gap-2 text-xs text-[var(--text-muted)]">
+                            <ArrowRightIcon
+                              className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${
+                                isRtl ? "rotate-180" : ""
+                              }`}
+                            />
+                            <p>
+                              <span className="font-medium text-[var(--text-secondary)]">
+                                {t.walkthrough.nextStep}
                               </span>
-                              {step.whyItMatters}
+                              {step.handoff}
                             </p>
                           </div>
                         )}
                       </div>
-
-                      {/* Subtle Handoff Connector */}
-                      {step.handoff && (
-                        <div className="mt-4 flex items-start gap-2 text-xs text-[var(--text-muted)]">
-                          <ArrowRightIcon
-                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${
-                              isRtl ? "rotate-180" : ""
-                            }`}
-                          />
-                          <p>
-                            <span className="font-medium text-[var(--text-secondary)]">
-                              {t.walkthrough.nextStep}
-                            </span>
-                            {step.handoff}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Git History Storyteller Section (#section-history) */}
@@ -738,6 +878,7 @@ export function WalkthroughView({
           onOpenRepoFile={(path) => void handleOpenRepoFile(path)}
           onSelectChatCitation={handleSelectChatCitation}
           mountChat={isDesktop}
+          fileFilterInputRef={fileFilterInputRef}
         />
       </div>
 
@@ -773,10 +914,15 @@ export function WalkthroughView({
                 data={data}
                 cached={cached}
                 activeSectionId={activeSectionId}
+                visitedSteps={visitedSteps}
                 isChatActive={rightTab === "chat"}
                 onNavigateSection={navigateToSection}
                 onOpenAskCodebase={handleOpenAskCodebase}
                 onOpenExportModal={handleOpenExportModal}
+                onOpenShortcuts={() => {
+                  onCloseMobileNav?.();
+                  setShortcutsOpen(true);
+                }}
               />
             </div>
           </aside>
@@ -880,6 +1026,13 @@ export function WalkthroughView({
         repo={data.metadata.repo}
         fullName={data.metadata.fullName}
         onboardingMarkdown={data.onboardingMarkdown}
+        language={data.language}
+      />
+
+      {/* Keyboard Shortcuts Modal (?) */}
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
         language={data.language}
       />
     </>

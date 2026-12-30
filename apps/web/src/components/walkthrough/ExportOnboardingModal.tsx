@@ -43,6 +43,28 @@ export function ExportOnboardingModal({
     return onboardingMarkdown.replaceAll("http://localhost:3000", activeOrigin);
   }, [activeOrigin, onboardingMarkdown]);
 
+  const previewLines = useMemo(() => {
+    const rawLines = resolvedMarkdown.split("\n");
+    let inFence = false;
+    return rawLines.map((line) => {
+      const trimmed = line.trim();
+      const isFenceBoundary = trimmed.startsWith("```");
+      const insideOrBoundaryFence = inFence || isFenceBoundary;
+      if (isFenceBoundary) {
+        inFence = !inFence;
+      }
+
+      const forceLtr =
+        !isRtl ||
+        insideOrBoundaryFence ||
+        trimmed.startsWith("|") ||
+        trimmed.startsWith("- `");
+      const useRtl = !forceLtr && /[\u0600-\u06FF]/.test(line);
+
+      return { line, useRtl };
+    });
+  }, [resolvedMarkdown, isRtl]);
+
   useEscapeKey(open, onClose);
 
   if (!open) return null;
@@ -168,11 +190,20 @@ export function ExportOnboardingModal({
         </div>
 
         <div className="flex-1 overflow-auto bg-[var(--bg-code)] p-5">
-          <pre
-            dir="ltr"
-            className="whitespace-pre-wrap text-left font-mono text-xs leading-relaxed text-[var(--text-secondary)]"
-          >
-            {resolvedMarkdown}
+          <pre className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)]">
+            {previewLines.map(({ line, useRtl }, idx) => (
+              <span
+                key={idx}
+                dir={useRtl ? "rtl" : "ltr"}
+                className={
+                  useRtl
+                    ? "block text-right font-arabic"
+                    : "block text-left font-mono"
+                }
+              >
+                {line || "\u00A0"}
+              </span>
+            ))}
           </pre>
         </div>
       </div>

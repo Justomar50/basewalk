@@ -45,6 +45,9 @@ const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://basewalk-mauve.vercel.app"
+  ),
   title: "Basewalk - Understand any GitHub repo in 5 minutes",
   description:
     "Guided codebase walkthroughs with verified line citations, local setup steps, and one-click ONBOARDING.md export.",

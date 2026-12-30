@@ -292,7 +292,8 @@ export async function analyzeRepository(
   );
   const onboardingMarkdown = renderOnboardingMarkdown(
     metadata.fullName,
-    walkthrough
+    walkthrough,
+    language
   );
 
   return {
@@ -504,7 +505,8 @@ export async function analyzeRepositoryStream(
   );
   const onboardingMarkdown = renderOnboardingMarkdown(
     metadata.fullName,
-    walkthrough
+    walkthrough,
+    language
   );
 
   const result: AnalyzedRepositoryResult = {

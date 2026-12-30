@@ -1,0 +1,23 @@
+{
+  "name": "basewalk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paste any GitHub repo. Understand it in 5 minutes.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@basewalk/web",
+    "dev:worker": "npm run dev --workspace=@basewalk/worker",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

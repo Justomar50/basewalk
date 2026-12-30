@@ -116,7 +116,7 @@ const ALLOWED_TARBALL_HOSTS = new Set([
   "api.github.com",
 ]);
 
-const MAX_REPO_SIZE_KB = 100_000; // 100 MB
+const MAX_REPO_SIZE_KB = 750_000; // ~732 MB git history pre-check; tarball stream enforces strict 25 MB compressed / 60 MB decompressed caps
 const MAX_COMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_DECOMPRESSED_BYTES = 60 * 1024 * 1024; // 60 MB
 const MAX_AGGREGATE_FILE_BYTES = 12 * 1024 * 1024; // 12 MB retained in RAM

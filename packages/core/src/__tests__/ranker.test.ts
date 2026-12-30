@@ -136,4 +136,29 @@ describe("ranker", () => {
     assert.ok(packed.packedFiles.includes("=== FILE: package.json ==="));
     assert.ok((packed.sentLineCounts.get("package.json") ?? 0) >= 1);
   });
+
+  it("ranks core Go source files above *_test.go, changelogs, and CI workflows", () => {
+    const ginGo: RepoFile = { path: "gin.go", content: "package gin\n", sizeBytes: 26_000 };
+    const contextGo: RepoFile = { path: "context.go", content: "package gin\n", sizeBytes: 45_000 };
+    const bindingGo: RepoFile = { path: "binding/binding.go", content: "package binding\n", sizeBytes: 4_000 };
+    const ginTest: RepoFile = { path: "gin_test.go", content: "package gin\n", sizeBytes: 8_000 };
+    const changelog: RepoFile = { path: "CHANGELOG.md", content: "# Changelog\n", sizeBytes: 6_000 };
+    const workflow: RepoFile = { path: ".github/workflows/gin.yml", content: "name: ci\n", sizeBytes: 1_500 };
+
+    assert.ok(scoreFile(ginGo) > scoreFile(ginTest));
+    assert.ok(scoreFile(contextGo) > scoreFile(ginTest));
+    assert.ok(scoreFile(contextGo) > scoreFile(changelog));
+    assert.ok(scoreFile(bindingGo) > scoreFile(changelog));
+    assert.ok(scoreFile(bindingGo) > scoreFile(workflow));
+  });
+
+  it("ranks core Python and Go/Rust standard directories above tests", () => {
+    assert.ok(
+      scorePath("fastapi/applications.py") > scorePath("tests/test_app.py")
+    );
+    assert.ok(scorePath("fastapi/applications.py") > scorePath("conftest.py"));
+    assert.ok(scorePath("cmd/server/router.go") > scorePath("misc/server/router.go"));
+    assert.ok(scorePath("internal/engine/run.go") > scorePath("misc/engine/run.go"));
+    assert.ok(scorePath("crates/grep/search.rs") > scorePath("misc/grep/search.rs"));
+  });
 });

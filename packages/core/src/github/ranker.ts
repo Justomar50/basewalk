@@ -50,6 +50,53 @@ const ENTRYPOINT_NAMES = new Set([
   "lib.rs",
 ]);
 
+const SOURCE_CODE_EXTENSIONS = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".go",
+  ".rs",
+  ".py",
+  ".java",
+  ".kt",
+  ".cs",
+  ".rb",
+  ".php",
+  ".swift",
+  ".c",
+  ".cc",
+  ".cpp",
+  ".h",
+  ".hpp",
+  ".ex",
+  ".exs",
+  ".scala",
+  ".zig",
+  ".vue",
+  ".svelte",
+]);
+
+const BOILERPLATE_META_FILES = new Set([
+  "license",
+  "license.md",
+  "license.txt",
+  "changelog.md",
+  "history.md",
+  "contributing.md",
+  "code_of_conduct.md",
+  "security.md",
+  "authors",
+  "authors.md",
+  "patrons.md",
+  "benchmarks.md",
+  "sponsors.md",
+  "notice",
+  "funding.yml",
+]);
+
 /**
  * Pure path-based priority score (usable during tarball streaming before reading content).
  */
@@ -58,6 +105,8 @@ export function scorePath(filePath: string): number {
   const segments = lower.split("/");
   const depth = segments.length - 1;
   const basename = segments[segments.length - 1] ?? "";
+  const dotIdx = basename.lastIndexOf(".");
+  const ext = dotIdx > 0 ? basename.slice(dotIdx) : "";
 
   let score = 0;
 
@@ -74,23 +123,59 @@ export function scorePath(filePath: string): number {
     lower.startsWith("app/") ||
     lower.startsWith("apps/") ||
     lower.startsWith("packages/") ||
-    lower.startsWith("lib/")
+    lower.startsWith("lib/") ||
+    lower.startsWith("cmd/") ||
+    lower.startsWith("internal/") ||
+    lower.startsWith("pkg/") ||
+    lower.startsWith("crates/")
   ) {
     score += 25;
   }
 
   score -= depth * 6;
 
-  if (
+  const isTestOrNonCore =
     lower.includes("__tests__") ||
     lower.includes(".test.") ||
     lower.includes(".spec.") ||
+    basename.endsWith("_test.go") ||
+    basename.endsWith("_test.py") ||
+    basename.endsWith("_test.rs") ||
+    (basename.startsWith("test_") && basename.endsWith(".py")) ||
+    basename === "conftest.py" ||
     lower.startsWith("test/") ||
     lower.startsWith("tests/") ||
+    lower.includes("/test/") ||
+    lower.includes("/tests/") ||
     lower.startsWith("fixtures/") ||
-    lower.startsWith("benchmarks/")
+    lower.startsWith("benchmarks/") ||
+    lower.includes("/benchmarks/") ||
+    lower.startsWith("benches/") ||
+    lower.includes("/benches/") ||
+    lower.startsWith("examples/") ||
+    lower.startsWith("docs/");
+
+  if (isTestOrNonCore) {
+    score -= 45;
+  } else if (ext && SOURCE_CODE_EXTENSIONS.has(ext)) {
+    score += 20;
+  }
+
+  if (
+    lower.startsWith(".github/") ||
+    lower.startsWith(".circleci/") ||
+    lower.startsWith(".gitlab")
   ) {
-    score -= 35;
+    score -= 30;
+  }
+
+  if (
+    BOILERPLATE_META_FILES.has(basename) ||
+    (basename.startsWith(".") &&
+      !HIGH_PRIORITY_FILES.has(lower) &&
+      !HIGH_PRIORITY_FILES.has(basename))
+  ) {
+    score -= 25;
   }
 
   return score;
@@ -206,10 +291,10 @@ export function scoreFile(file: RepoFile): number {
     score -= 80;
   }
 
-  if (file.sizeBytes >= 200 && file.sizeBytes <= 20_000) {
+  if (file.sizeBytes >= 200 && file.sizeBytes <= 60_000) {
     score += 15;
-  } else if (file.sizeBytes > 40_000) {
-    score -= 20;
+  } else if (file.sizeBytes > 90_000) {
+    score -= 10;
   }
 
   return score;
